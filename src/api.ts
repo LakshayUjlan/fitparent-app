@@ -1,6 +1,10 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
+import { API_URL } from './config';
 
-const BASE_URL = 'http://localhost:8000/api';
+const BASE_URL = API_URL;
+const TOKEN_KEY = 'fitparent_token';
+const REFRESH_KEY = 'fitparent_refresh';
 
 let TOKEN: string | null = null;
 let REFRESH_TOKEN: string | null = null;
@@ -8,9 +12,11 @@ let REFRESH_TOKEN: string | null = null;
 const api = axios.create({
   baseURL: BASE_URL,
   headers: { 'Content-Type': 'application/json' },
+  timeout: 45000, // AI calls can take a while; never hang forever
 });
 
-api.interceptors.request.use((config) => {
+api.interceptors.request.use(async (config) => {
+  await tokensReady; // don't fire requests before saved tokens are read
   const token = getToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -76,35 +82,58 @@ api.interceptors.response.use(
   }
 );
 
+// Tokens live in memory for synchronous access and in AsyncStorage so they
+// survive app restarts. (localStorage only exists on web, so on a phone the
+// old code lost the login every time the app reloaded.)
 export const setToken = (token: string) => {
   TOKEN = token;
-  try { localStorage.setItem('fitparent_token', token); } catch (e) {}
+  AsyncStorage.setItem(TOKEN_KEY, token).catch(() => {});
 };
 
-export const getToken = () => {
-  if (TOKEN) return TOKEN;
-  try { TOKEN = localStorage.getItem('fitparent_token'); } catch (e) {}
-  return TOKEN;
-};
+export const getToken = () => TOKEN;
 
 export const setRefreshToken = (token: string) => {
   REFRESH_TOKEN = token;
-  try { localStorage.setItem('fitparent_refresh', token); } catch (e) {}
+  AsyncStorage.setItem(REFRESH_KEY, token).catch(() => {});
 };
 
-export const getRefreshToken = () => {
-  if (REFRESH_TOKEN) return REFRESH_TOKEN;
-  try { REFRESH_TOKEN = localStorage.getItem('fitparent_refresh'); } catch (e) {}
-  return REFRESH_TOKEN;
+export const getRefreshToken = () => REFRESH_TOKEN;
+
+const loadTokens = async () => {
+  try {
+    const [[, t], [, r]] = await AsyncStorage.multiGet([TOKEN_KEY, REFRESH_KEY]);
+    // don't clobber a token set by a login that finished first
+    TOKEN = TOKEN ?? t;
+    REFRESH_TOKEN = REFRESH_TOKEN ?? r;
+  } catch (e) {}
+  return TOKEN;
 };
+
+/** Resolves (with the access token or null) once saved tokens are loaded. */
+export const tokensReady: Promise<string | null> = loadTokens();
 
 export const logout = async () => {
   TOKEN = null;
   REFRESH_TOKEN = null;
   try {
-    localStorage.removeItem('fitparent_token');
-    localStorage.removeItem('fitparent_refresh');
+    await AsyncStorage.multiRemove([TOKEN_KEY, REFRESH_KEY]);
   } catch (e) {}
+};
+
+/** Upload a photo (camera/gallery URI) for equipment detection. */
+export const scanEquipment = async (uri: string) => {
+  const formData = new FormData();
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    // Web: the picker gives a blob:/data: URI that must be sent as a real Blob
+    const blob = await (await fetch(uri)).blob();
+    formData.append('image', blob, 'scan.jpg');
+  } else {
+    formData.append('image', { uri, type: 'image/jpeg', name: 'scan.jpg' } as any);
+  }
+  return api.post('/workouts/scan-equipment/', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 90000,
+  });
 };
 
 // Auth

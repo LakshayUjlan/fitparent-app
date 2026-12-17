@@ -1,16 +1,15 @@
 import { Tabs, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Text } from 'react-native';
-import { getToken } from '../api';
+import { tokensReady } from '../api';
 
 export default function Layout() {
   const router = useRouter();
 
   useEffect(() => {
-    const token = getToken();
-    if (!token) {
-      router.replace('/login' as any);
-    }
+    tokensReady.then((token) => {
+      if (!token) router.replace('/login' as any);
+    });
   }, []);
 
   return (
@@ -37,6 +36,7 @@ export default function Layout() {
       <Tabs.Screen name="workout" options={{ title: 'Workout', tabBarIcon: () => <Text style={{ fontSize: 20 }}>▶️</Text> }} />
       <Tabs.Screen name="progress" options={{ title: 'Progress', tabBarIcon: () => <Text style={{ fontSize: 20 }}>📈</Text> }} />
       <Tabs.Screen name="scan" options={{ title: 'Scan', tabBarIcon: () => <Text style={{ fontSize: 20 }}>📸</Text> }} />
+      <Tabs.Screen name="coach" options={{ title: 'Coach', tabBarIcon: () => <Text style={{ fontSize: 20 }}>💬</Text> }} />
       <Tabs.Screen name="explore" options={{ href: null }} />
       <Tabs.Screen name="login" options={{ href: null, headerShown: false, tabBarStyle: { display: 'none' } }} />
       <Tabs.Screen name="register" options={{ href: null, headerShown: false, tabBarStyle: { display: 'none' } }} />
