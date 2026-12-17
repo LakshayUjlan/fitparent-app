@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { getCoachMessage, getProfile, logout } from '../api';
+import { getCoachMessage, getProfile, getProgressSummary, logout } from '../api';
 
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -9,6 +9,7 @@ export default function HomeScreen() {
   const [user, setUser] = useState<any>(null);
   const [coach, setCoach] = useState('Loading your message...');
   const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState<any>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -17,6 +18,12 @@ export default function HomeScreen() {
         setUser(res.data);
       } catch (e) {
         console.log('profile error', e);
+      }
+      try {
+        const sumRes = await getProgressSummary();
+        setSummary(sumRes.data);
+      } catch (e) {
+        console.log('summary error', e);
       }
       try {
         const coachRes = await getCoachMessage('Give me motivation for today');
@@ -42,6 +49,13 @@ export default function HomeScreen() {
   const name = user?.first_name || 'there';
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const todayIdx = (new Date().getDay() + 6) % 7; // 0 = Monday
+  const weekDone: number[] = summary?.week_days_done ?? [];
+  const streak = summary?.streak ?? 0;
+  const totalSessions = summary?.total_sessions ?? 0;
+  const pain = summary?.avg_pain;
+  const hasPain = summary?.pain_trend?.length > 0;
+  const painAvg = hasPain ? ((pain.knee + pain.back + pain.shoulder) / 3).toFixed(1) : '—';
 
   return (
     <View style={styles.outerWrap}>
@@ -63,11 +77,13 @@ export default function HomeScreen() {
               <Text style={styles.aiBadgeText}>AI READY</Text>
             </View>
           </View>
-          <Text style={styles.workoutCardSub}>Start a session from the Workout tab</Text>
+          <Text style={styles.workoutCardSub}>
+            {weekDone.includes(todayIdx) ? 'Done for today — great work!' : 'Start a session from the Workout tab'}
+          </Text>
           <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: '0%' }]} />
+            <View style={[styles.progressFill, { width: `${(weekDone.length / 7) * 100}%` as any }]} />
           </View>
-          <Text style={styles.progressLabel}>0 of 5 exercises done</Text>
+          <Text style={styles.progressLabel}>{weekDone.length} workout day{weekDone.length === 1 ? '' : 's'} this week</Text>
         </View>
 
         {/* FitCoach card */}
@@ -83,8 +99,8 @@ export default function HomeScreen() {
         <Text style={styles.sectionTitle}>This week</Text>
         <View style={styles.streakRow}>
           {DAYS.map((day, i) => (
-            <View key={i} style={[styles.dayBox, i < 1 && styles.dayBoxDone, i === 1 && styles.dayBoxToday]}>
-              <Text style={[styles.dayText, i < 1 && styles.dayTextDone]}>{day}</Text>
+            <View key={i} style={[styles.dayBox, weekDone.includes(i) && styles.dayBoxDone, i === todayIdx && styles.dayBoxToday]}>
+              <Text style={[styles.dayText, weekDone.includes(i) && styles.dayTextDone]}>{day}</Text>
             </View>
           ))}
         </View>
@@ -92,15 +108,15 @@ export default function HomeScreen() {
         {/* Stats */}
         <View style={styles.statsRow}>
           <View style={styles.statBox}>
-            <Text style={styles.statNum}>1</Text>
+            <Text style={styles.statNum}>{streak}</Text>
             <Text style={styles.statLabel}>Streak 🔥</Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statNum}>0%</Text>
-            <Text style={styles.statLabel}>Strength</Text>
+            <Text style={styles.statNum}>{totalSessions}</Text>
+            <Text style={styles.statLabel}>Workouts</Text>
           </View>
           <View style={styles.statBox}>
-            <Text style={styles.statNum}>—</Text>
+            <Text style={styles.statNum}>{painAvg}</Text>
             <Text style={styles.statLabel}>Pain avg</Text>
           </View>
         </View>

@@ -1,11 +1,8 @@
-import axios from 'axios';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { getToken } from '../api';
-
-const BASE_URL = 'http://localhost:8000/api';
+import { scanEquipment } from '../api';
 
 export default function ScanScreen() {
   const [image, setImage] = useState<string | null>(null);
@@ -29,16 +26,11 @@ export default function ScanScreen() {
     if (!image) return;
     setLoading(true);
     try {
-      const token = getToken();
-      const formData = new FormData();
-      formData.append('image', { uri: image, type: 'image/jpeg', name: 'scan.jpg' } as any);
-      const res = await axios.post(`${BASE_URL}/workouts/scan-equipment/`, formData, {
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' },
-        timeout: 60000,
-      });
+      const res = await scanEquipment(image);
       setResult(res.data);
-    } catch (e) {
-      Alert.alert('Error', 'Could not scan image. Make sure Django is running.');
+    } catch (e: any) {
+      const msg = e?.response?.data?.error || 'Could not reach the server. Is Django running on 0.0.0.0:8000?';
+      Alert.alert('Scan failed', msg);
     } finally {
       setLoading(false);
     }
